@@ -1,10 +1,10 @@
 """
-登录/注册页面（深色霓虹 · 分栏品牌布局）
+登录/注册页面（南开大学 · 青莲紫主题）
 ========================================
 
-左侧是品牌展示区（渐变、星光、姿态线框），右侧是登录/注册卡片。
-参考方向：深色健身 App 的登录页（大面积深色背景 + 霓虹强调色 +
-单卡片表单 + 品牌信息区），没有复制任何第三方素材或代码。
+左侧是品牌展示区（青莲紫渐变、南开校徽、校训、姿态线框），
+右侧是登录/注册卡片。配色取自南开大学校色「青莲紫」RGB(116,52,129)，
+点缀金色，融入八角星校徽、校训「允公允能，日新月异」与建校年份 1919。
 """
 
 import os
@@ -12,7 +12,7 @@ import random
 import sys
 import tkinter as tk
 
-from PIL import Image, ImageColor, ImageDraw, ImageTk
+from PIL import Image, ImageColor, ImageDraw, ImageFont, ImageTk
 
 from ui_widgets import (
     LabeledEntry,
@@ -24,22 +24,27 @@ from ui_widgets import (
 )
 
 
-# ========== 配色 ==========
-BG_LEFT_TOP = "#060A15"
-BG_LEFT_BOTTOM = "#0B1630"
-BG_RIGHT = "#070C18"
-CARD_BG = "#0F1A33"
-CARD_EDGE = "#1E2D52"
-FIELD_BG = "#0B1428"
-FIELD_EDGE = "#1C2A4A"
-TEXT_MAIN = "#F4F7FF"
-TEXT_SUB = "#9FB0D0"
-TEXT_MUTED = "#7E90B8"
-ACCENT = "#22D3EE"
-ACCENT_2 = "#A78BFA"
+# ========== 配色（南开大学 · 青莲紫）==========
+# 校色「青莲紫」RGB(116,52,129) = #743481，辅以金色点缀
+NK_PURPLE = "#743481"       # 官方校色 青莲紫
+NK_PURPLE_LIGHT = "#A855C7" # 亮青莲紫（强调/高亮）
+NK_GOLD = "#E6C27A"         # 金色（校徽、校训点缀）
+
+BG_LEFT_TOP = "#140A1E"
+BG_LEFT_BOTTOM = "#2C1438"
+BG_RIGHT = "#100A18"
+CARD_BG = "#1C1128"
+CARD_EDGE = "#3E2550"
+FIELD_BG = "#160D20"
+FIELD_EDGE = "#3A234B"
+TEXT_MAIN = "#FBF4FF"
+TEXT_SUB = "#C6B4D4"
+TEXT_MUTED = "#9C86AE"
+ACCENT = "#B96AD6"          # 亮青莲紫（按钮/焦点）
+ACCENT_2 = "#E6C27A"        # 金色（次强调）
 DANGER = "#FB7185"
-SUCCESS = "#4ADE80"
-BTN_TEXT = "#04121F"
+SUCCESS = "#6EE7A8"
+BTN_TEXT = "#1C0B26"
 
 FONT = "Microsoft YaHei UI"
 
@@ -87,14 +92,14 @@ class BrandPanel(tk.Canvas):
                           for i in range(3))
             draw.line([(0, y), (w, y)], fill=color + (255,))
 
-        # 右上角青色辉光
+        # 右上角青莲紫辉光
         glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         gd = ImageDraw.Draw(glow)
         cx, cy = int(w * 0.78), int(h * 0.24)
         for r in range(240, 0, -6):
-            alpha = int(26 * (1 - r / 240) ** 1.6)
+            alpha = int(30 * (1 - r / 240) ** 1.6)
             gd.ellipse([cx - r, cy - r, cx + r, cy + r],
-                       fill=(34, 211, 238, alpha))
+                       fill=(168, 85, 199, alpha))
         img = Image.alpha_composite(img, glow).convert("RGB")
         self._photo = ImageTk.PhotoImage(img)
 
@@ -114,13 +119,13 @@ class BrandPanel(tk.Canvas):
         for x in range(18, w, 30):
             for y in range(18, h, 30):
                 self.create_oval(x, y, x + 1, y + 1,
-                                 fill="#16233D", outline="", tags="deco")
+                                 fill="#2E1940", outline="", tags="deco")
 
-        # 装饰圆环
+        # 装饰圆环（呼应校徽双圆）
         cx, cy = int(w * 0.60), int(h * 0.76)
         for r in (70, 100, 130):
             self.create_oval(cx - r, cy - r, cx + r, cy + r,
-                             outline="#12233F", width=1, tags="deco")
+                             outline="#3B2350", width=1, tags="deco")
 
         self._draw_pose(cx, cy)
 
@@ -128,26 +133,43 @@ class BrandPanel(tk.Canvas):
         self._draw_stars()
         self._draw_brand(w, h)
 
-        self.create_text(28, h - 26, anchor="w", text="v0.1  ·  LOCAL ONLY",
-                         fill="#3E5175", font=(FONT, 7), tags="ui")
+        self.create_text(28, h - 26, anchor="w",
+                         text="NANKAI UNIVERSITY  ·  1919",
+                         fill="#6E4C82", font=(FONT, 7), tags="ui")
 
     def _draw_brand(self, w, h):
-        logo = self._load_logo(46)
+        # 优先用官方校徽图片，其次用程序绘制的徽志
+        logo = self._load_logo(58)
         if logo is not None:
             self._logo_photo = logo
-            self.create_image(28, 26, anchor="nw", image=logo, tags="ui")
+            self.create_image(28, 22, anchor="nw", image=logo, tags="ui")
         else:
-            round_rect(self, 28, 26, 74, 72, 12, fill="#0E2B3F",
-                       outline=ACCENT, width=1, tags="ui")
-            self.create_text(51, 49, text="体", fill=ACCENT,
-                             font=(FONT, 16, "bold"), tags="ui")
+            round_rect(self, 28, 24, 80, 76, 12, fill="#3A1A4E",
+                       outline=NK_GOLD, width=1, tags="ui")
+            self.create_text(54, 50, text="南开", fill=NK_GOLD,
+                             font=(FONT, 13, "bold"), tags="ui")
 
-        self.create_text(28, 92, anchor="nw", text="智慧体测",
+        # 毛泽东手书「南开大学 / Nankai University」官方字标
+        wordmark = self._load_wordmark(160)
+        if wordmark is not None:
+            self._wordmark_photo = wordmark
+            self.create_image(96, 24, anchor="nw", image=wordmark, tags="ui")
+        else:
+            self.create_text(96, 26, anchor="nw", text="南开大学",
+                             fill=NK_GOLD, font=(FONT, 12, "bold"), tags="ui")
+            self.create_text(96, 46, anchor="nw", text="NANKAI UNIVERSITY",
+                             fill=TEXT_MUTED, font=(FONT, 7), tags="ui")
+
+        self.create_text(28, 96, anchor="nw", text="智慧体测",
                          fill=TEXT_MAIN, font=(FONT, 26, "bold"), tags="ui")
-        self.create_text(30, 140, anchor="nw", text="AI FITNESS ASSESSMENT",
+        self.create_text(30, 142, anchor="nw", text="AI FITNESS ASSESSMENT",
                          fill=ACCENT, font=(FONT, 8), tags="ui")
 
-        self.create_line(30, 198, w - 28, 198, fill="#1B2C4C",
+        # 校训
+        self.create_text(30, 168, anchor="nw", text="允公允能  ·  日新月异",
+                         fill=NK_GOLD, font=(FONT, 9, "bold"), tags="ui")
+
+        self.create_line(30, 204, w - 28, 204, fill="#3B2350",
                          width=1, tags="ui")
 
         features = [
@@ -155,7 +177,7 @@ class BrandPanel(tk.Canvas):
             "深蹲 · 引体 · 俯卧撑",
             "成绩自动归档与导出",
         ]
-        y = 216
+        y = 222
         for text in features:
             self.create_oval(31, y + 6, 37, y + 12,
                              fill=ACCENT, outline="", tags="ui")
@@ -164,26 +186,101 @@ class BrandPanel(tk.Canvas):
                              width=max(160, w - 66), tags="ui")
             y += 26
 
-        chip_y = 302
+        chip_y = 308
         chip_w = (w - 56 - 16) / 3
         labels = ("33 点", "3 动作", "实时")
         for i, label in enumerate(labels):
             x = 28 + i * (chip_w + 8)
             round_rect(self, x, chip_y, x + chip_w, chip_y + 24, 8,
-                       fill="#0C1830", outline="#1B2C4C",
+                       fill="#241334", outline="#3B2350",
                        width=1, tags="ui")
             self.create_text(x + chip_w / 2, chip_y + 12, text=label,
                              fill=TEXT_MUTED, font=(FONT, 7), tags="ui")
 
-    def _load_logo(self, size):
+    def _load_wordmark(self, width):
+        """加载官方「南开大学 / Nankai University」手书字标（透明底）。"""
         try:
-            img = Image.open(asset_path("app.ico")).convert("RGBA")
-            img.thumbnail((size, size), Image.LANCZOS)
+            img = Image.open(asset_path("nankai_wordmark.png")).convert("RGBA")
+            h = max(1, int(img.height * width / img.width))
+            img = img.resize((width, h), Image.LANCZOS)
+            return ImageTk.PhotoImage(img)
+        except Exception:
+            return None
+
+    def _load_logo(self, size):
+        """优先加载官方校徽图片，缺失时按南开校徽元素程序绘制徽志。"""
+        try:
+            img = Image.open(asset_path("nankai_emblem.png")).convert("RGBA")
+            img = img.resize((size, size), Image.LANCZOS)
+            return ImageTk.PhotoImage(img)
+        except Exception:
+            pass
+        try:
+            s = size * 4  # 超采样，缩放后更清晰
+            img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+            d = ImageDraw.Draw(img)
+            cx = cy = s / 2
+            r = s * 0.47
+            purple = (116, 52, 129, 255)
+            gold = (230, 194, 122, 255)
+            white = (251, 244, 255, 255)
+
+            # 双圆外环
+            d.ellipse([cx - r, cy - r, cx + r, cy + r],
+                      fill=purple, outline=gold, width=max(1, s // 70))
+            r2 = r * 0.86
+            d.ellipse([cx - r2, cy - r2, cx + r2, cy + r2],
+                      outline=gold, width=max(1, s // 110))
+
+            # 八角星（两个正方形叠加，其中一个旋转 45°）作为底纹
+            a = r2 * 0.62
+            sq1 = [(cx - a, cy - a), (cx + a, cy - a),
+                   (cx + a, cy + a), (cx - a, cy + a)]
+            b = a * 0.92
+            sq2 = [(cx, cy - b), (cx + b, cy),
+                   (cx, cy + b), (cx - b, cy)]
+            d.polygon(sq1, outline=gold, width=max(1, s // 110))
+            d.polygon(sq2, outline=gold, width=max(1, s // 110))
+
+            # 中央深色圆衬托「南开」二字，保证小尺寸下清晰
+            r3 = r2 * 0.56
+            d.ellipse([cx - r3, cy - r3, cx + r3, cy + r3], fill=purple)
+            try:
+                f_cn = ImageFont.truetype("C:/Windows/Fonts/msyhbd.ttc",
+                                          int(s * 0.28))
+                f_en = ImageFont.truetype("C:/Windows/Fonts/msyh.ttc",
+                                          max(8, int(s * 0.09)))
+            except Exception:
+                f_cn = ImageFont.load_default()
+                f_en = ImageFont.load_default()
+            d.text((cx, cy - s * 0.01), "南开", font=f_cn,
+                   fill=white, anchor="mm")
+            d.text((cx, cy + r * 0.74), "1919", font=f_en,
+                   fill=gold, anchor="mm")
+
+            img = img.resize((size, size), Image.LANCZOS)
             return ImageTk.PhotoImage(img)
         except Exception:
             return None
 
     def _draw_pose(self, cx, cy):
+        # 南开校徽核心图形：双正方形叠加的八角星底纹，呼应校徽
+        import math
+        scx, scy, a = cx, cy - 18, 52
+        r45 = a * math.sqrt(2)
+        sq1 = [scx - a, scy - a, scx + a, scy - a,
+               scx + a, scy + a, scx - a, scy + a]
+        sq2 = [scx, scy - r45, scx + r45, scy,
+               scx, scy + r45, scx - r45, scy]
+        self.create_polygon(sq1, outline="#5B3A6E", width=1,
+                            fill="", tags="pose")
+        self.create_polygon(sq2, outline="#6B5038", width=1,
+                            fill="", tags="pose")
+        # 八角星内圈淡金色圆环
+        self.create_oval(scx - a * 0.72, scy - a * 0.72,
+                         scx + a * 0.72, scy + a * 0.72,
+                         outline="#4E2E63", width=1, tags="pose")
+
         head = (cx - 6, cy - 92)
         shoulder = (cx - 6, cy - 77)
         hip = (cx - 18, cy - 25)
@@ -200,36 +297,44 @@ class BrandPanel(tk.Canvas):
             (shoulder, elbow), (elbow, wrist),
             (hip2, knee2), (knee2, ankle2),
         ]
-        for a, b in bones:
-            self.create_line(a[0], a[1], b[0], b[1],
-                             fill="#0B3446", width=8, tags="pose")
-        for a, b in bones:
-            self.create_line(a[0], a[1], b[0], b[1],
-                             fill="#29C7DD", width=3, tags="pose")
+        # 青莲紫骨架：外描边 + 亮色主线
+        for p, q in bones:
+            self.create_line(p[0], p[1], q[0], q[1],
+                             fill="#3A1B4F", width=8, tags="pose")
+        for p, q in bones:
+            self.create_line(p[0], p[1], q[0], q[1],
+                             fill="#C879E2", width=3, tags="pose")
 
+        # 头部：金色圆环 + 内嵌八角星小徽记
         self.create_oval(head[0] - 11, head[1] - 11,
                          head[0] + 11, head[1] + 11,
-                         outline=ACCENT, width=2, tags="pose")
+                         outline=NK_GOLD, width=2, tags="pose")
+        hs = 5
+        self.create_polygon(
+            [head[0], head[1] - hs, head[0] + hs, head[1],
+             head[0], head[1] + hs, head[0] - hs, head[1]],
+            outline=NK_GOLD, fill="", width=1, tags="pose")
         self.create_line(shoulder[0], shoulder[1], head[0], head[1] + 11,
-                         fill="#29C7DD", width=3, tags="pose")
+                         fill="#C879E2", width=3, tags="pose")
 
+        # 金色关节点
         for px, py in (shoulder, hip, knee, ankle, elbow, wrist,
                        hip2, knee2, ankle2):
             self.create_oval(px - 4, py - 4, px + 4, py + 4,
-                             fill=ACCENT_2, outline="", tags="pose")
+                             fill=NK_GOLD, outline="", tags="pose")
 
         self.create_arc(knee[0] - 26, knee[1] - 26,
                         knee[0] + 26, knee[1] + 26,
                         start=200, extent=80, style="arc",
-                        outline=ACCENT, width=1, dash=(3, 3), tags="pose")
+                        outline=NK_GOLD, width=1, dash=(3, 3), tags="pose")
         self.create_text(knee[0] + 18, knee[1] - 24, text="92°",
-                         fill=ACCENT, font=(FONT, 8), tags="pose")
+                         fill=NK_GOLD, font=(FONT, 8), tags="pose")
         self.create_line(cx - 60, ankle[1] + 14, cx + 80, ankle[1] + 14,
-                         fill="#1B3350", width=1, dash=(4, 4), tags="pose")
+                         fill="#45275C", width=1, dash=(4, 4), tags="pose")
 
     def _init_stars(self, w, h):
         self._stars = []
-        colors = ["#1D3F5C", "#24516E", "#3A3A6E", "#22D3EE", "#A78BFA"]
+        colors = ["#3A2150", "#4A2A63", "#5C3470", "#B96AD6", "#E6C27A"]
         for _ in range(34):
             x = random.randint(8, max(9, w - 8))
             y = random.randint(8, max(9, h - 8))
@@ -291,7 +396,7 @@ class LoginView(tk.Frame):
         self.right = tk.Frame(self, bg=BG_RIGHT)
         self.right.place(relx=0.40, y=0, relwidth=0.60, relheight=1.0)
 
-        tk.Frame(self.right, bg="#15213C", width=1).place(
+        tk.Frame(self.right, bg="#3E2550", width=1).place(
             x=0, y=0, relheight=1.0)
 
         self.card = RoundedCard(
@@ -342,8 +447,8 @@ class LoginView(tk.Frame):
         content = tk.Frame(self.card.body, bg=CARD_BG)
         content.pack(fill="both", expand=True, padx=24, pady=20)
 
-        tk.Label(content, text="SECURE ACCESS",
-                 font=(FONT, 7), fg=ACCENT, bg=CARD_BG,
+        tk.Label(content, text="NANKAI UNIVERSITY  ·  允公允能",
+                 font=(FONT, 7), fg=NK_GOLD, bg=CARD_BG,
                  anchor="w").pack(fill="x", pady=(0, 4))
 
         title = "欢迎回来" if self.current_tab == "login" else "创建账号"

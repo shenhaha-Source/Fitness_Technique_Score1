@@ -358,6 +358,10 @@ class RoleSelector(tk.Frame):
                  edge="#1C2A4A", accent="#22D3EE", muted="#8A9AC0",
                  text="#F4F7FF"):
         super().__init__(master, bg=bg)
+        self.accent = accent
+        self.field = field
+        self.muted = muted
+        self.text = text
         self.var = tk.StringVar(value="学生")
         self._buttons = {}
         tk.Label(self, text="角色", font=("Microsoft YaHei UI", 9),
@@ -381,11 +385,13 @@ class RoleSelector(tk.Frame):
         self.var.set(role)
         for name, btn in self._buttons.items():
             if name == role:
-                btn.config(bg="#22D3EE", fg="#04121F",
-                           activebackground="#67E8F9", activeforeground="#04121F")
+                btn.config(bg=self.accent, fg="#1C0B26",
+                           activebackground=lighten(self.accent, 0.14),
+                           activeforeground="#1C0B26")
             else:
-                btn.config(bg="#0B1428", fg="#8A9AC0",
-                           activebackground="#13203C", activeforeground="#F4F7FF")
+                btn.config(bg=self.field, fg=self.muted,
+                           activebackground=lighten(self.field, 0.08),
+                           activeforeground=self.text)
 
 
 # ========== 圆角卡片 ==========
@@ -416,3 +422,4 @@ class RoundedCard(tk.Canvas):
         self.itemconfigure(self._win, width=width - 2 * self.radius,
                            height=height - 2 * self.radius)
         self.coords(self._win, self.radius, self.radius)
+
