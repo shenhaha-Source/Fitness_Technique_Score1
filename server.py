@@ -31,6 +31,7 @@ import os
 import sys
 import time
 
+from motion_counter import MotionCounter
 from db import (
     init_db, add_user, login_user, create_session, check_session,
     update_best_score, get_student_best, get_all_student_score_for_teacher,
@@ -53,23 +54,6 @@ PU_GRIP_CONFIRM_FRAMES = 8    # 连续确认抓杆的帧数
 STATE_PU_WAIT = "wait"        # 等待抓杆（初始状态，人在地面）
 STATE_PU_READY = "ready"      # 抓杆、手臂伸直（基准状态）
 STATE_PU_UP = "up"            # 拉起到位
-
-# 深蹲
-SQUAT_DOWN_ANGLE = 135.0    # 膝关节角度达到此值或更小，允许浅蹲
-SQUAT_STAND_ANGLE = 155.0   # 膝关节角度达到此值或更大，视为起立
-SQUAT_CONFIRM_MARGIN = 8.0  # 第二帧的角度容差
-SQUAT_MIN_VISIBILITY = 0.5
-SQUAT_TRACKING_TIMEOUT = 0.8  # 丢失跟踪后重新确认站姿的时间（秒）
-SQUAT_LEGS = ((23, 25, 27), (24, 26, 28))
-STATE_SQUAT_WAIT = "wait"
-STATE_STAND = "stand"
-STATE_SQUAT = "squat"
-
-# 俯卧撑
-PUSHUP_DOWN_ANGLE = 110.0  # 手肘角度达到此值或更小 = 下压到位
-PUSHUP_UP_ANGLE = 145.0    # 手肘角度达到此值或更大 = 撑起到位
-STATE_UP = "up"
-STATE_DOWN = "down"
 
 # 测试类型枚举
 TEST_PULL_UP = 0      # 引体向上（替换原来的拍手）
@@ -157,25 +141,6 @@ def calc_angle(a: dict, b: dict, c: dict) -> float:
     return np.degrees(angle)
 
 
-def squat_knee_angles(landmarks):
-    """用可见腿的三维髋、膝、踝坐标计算膝角。"""
-    if len(landmarks) < 29:
-        return []
-    angles = []
-    for indices in SQUAT_LEGS:
-        hip, knee, ankle = (landmarks[i] for i in indices)
-        if not all(point.visibility is not None and point.visibility >= SQUAT_MIN_VISIBILITY
-                   for point in (hip, knee, ankle)):
-            continue
-        thigh = np.array([hip.x - knee.x, hip.y - knee.y, hip.z - knee.z])
-        shin = np.array([ankle.x - knee.x, ankle.y - knee.y, ankle.z - knee.z])
-        length = np.linalg.norm(thigh) * np.linalg.norm(shin)
-        if length > 0 and np.isfinite(length):
-            cosine = np.dot(thigh, shin) / length
-            angles.append(np.degrees(np.arccos(np.clip(cosine, -1, 1))))
-    return angles
-
-
 def calc_face_score(lm: list) -> float:
     """
     计算颜值比例趣味评分（基于面部关键点几何比例）。
@@ -224,15 +189,7 @@ class SessionState:
         self.pu_tip_timer = 0       # 提示显示计时器（持续多少帧）
         self.pu_tip_text = ""       # 要显示的提示文字
 
-        # 深蹲状态
-        self.squat_state = STATE_SQUAT_WAIT
-        self.squat_count = 0
-        self.squat_previous_angle = None
-        self.squat_last_pose_at = None
-
-        # 俯卧撑状态
-        self.pushup_state = STATE_UP
-        self.pushup_count = 0
+        self.motion = None
 
         # 颜值
         self.last_face_score = None
@@ -251,47 +208,9 @@ class SessionState:
         self.pu_debounce = 0
         self.pu_tip_timer = 0
         self.pu_tip_text = ""
-        self.squat_state = STATE_SQUAT_WAIT
-        self.squat_count = 0
-        self.squat_previous_angle = None
-        self.squat_last_pose_at = None
-        self.pushup_state = STATE_UP
-        self.pushup_count = 0
+        self.motion = MotionCounter(squat=test_type == TEST_SQUAT) if test_type in (
+            TEST_SQUAT, TEST_PUSHUP) else None
         self.last_face_score = None
-
-    def update_squat(self, landmarks):
-        """确认站立、下蹲、重新站立，完成一轮才加一。"""
-        now = time.monotonic()
-        angles = squat_knee_angles(landmarks)
-        if self.squat_last_pose_at is not None and now - self.squat_last_pose_at >= SQUAT_TRACKING_TIMEOUT:
-            self.squat_state = STATE_SQUAT_WAIT
-            self.squat_previous_angle = None
-        if not angles:
-            self.squat_previous_angle = None
-            return False
-        self.squat_last_pose_at = now
-        previous = self.squat_previous_angle
-
-        if self.squat_state == STATE_STAND:
-            angle = max(angles)
-            if (previous is not None
-                    and min(angle, previous) <= SQUAT_DOWN_ANGLE
-                    and max(angle, previous) <= SQUAT_DOWN_ANGLE + SQUAT_CONFIRM_MARGIN):
-                self.squat_state = STATE_SQUAT
-                self.squat_previous_angle = None
-                return True
-        else:
-            angle = min(angles)
-            if (previous is not None
-                    and max(angle, previous) >= SQUAT_STAND_ANGLE
-                    and min(angle, previous) >= SQUAT_STAND_ANGLE - SQUAT_CONFIRM_MARGIN):
-                if self.squat_state == STATE_SQUAT:
-                    self.squat_count += 1
-                self.squat_state = STATE_STAND
-                self.squat_previous_angle = None
-                return True
-        self.squat_previous_angle = angle
-        return True
 
     def test_result(self):
         """读取当前测试的名称、计数和分数。"""
@@ -299,11 +218,11 @@ class SessionState:
             score = count_to_score(self.pu_count, PULL_UP_FULL)
             return ("引体向上计数测试", self.pu_count, score)
         if self.current_test == TEST_SQUAT:
-            score = count_to_score(self.squat_count, SQUAT_FULL)
-            return ("深蹲计数测试", self.squat_count, score)
+            score = count_to_score(self.motion.count, SQUAT_FULL)
+            return ("深蹲计数测试", self.motion.count, score)
         if self.current_test == TEST_PUSHUP:
-            score = count_to_score(self.pushup_count, PUSHUP_FULL)
-            return ("俯卧撑计数测试", self.pushup_count, score)
+            score = count_to_score(self.motion.count, PUSHUP_FULL)
+            return ("俯卧撑计数测试", self.motion.count, score)
         if self.current_test == TEST_FACE and self.last_face_score is not None:
             return ("颜值比例测评", None, round(self.last_face_score, 1))
         return None
@@ -566,8 +485,8 @@ def _handle_image_frame(conn, session: SessionState, mode: int):
             _, response["count"], response["score"] = result
 
     if frame is None:
-        if mode == 0 and session.current_test == TEST_SQUAT:
-            session.update_squat(())
+        if mode == 0 and session.motion is not None:
+            session.motion.update((), (), 1, time.monotonic())
         response["tip"] = "图像解码失败"
         send_json(conn, response)
         return
@@ -578,19 +497,14 @@ def _handle_image_frame(conn, session: SessionState, mode: int):
     if mode == 0:
         # ===== 姿态识别 =====
         res = pose_detector.detect(mp_image)
-        if session.current_test == TEST_SQUAT:
-            poses = res.pose_world_landmarks
-            if session.update_squat(poses[0] if poses else ()):
-                _, count, score = session.test_result()
-                response.update(success=True, count=count, score=score)
-                if session.squat_state == STATE_SQUAT_WAIT:
-                    response["tip"] = "请先站直，准备开始深蹲。"
-                elif session.squat_state == STATE_SQUAT:
-                    response["tip"] = "下蹲已识别，起身后计数。"
-                else:
-                    response["tip"] = "屈膝下蹲，再站起完成一次。"
-            else:
-                response["tip"] = "请确保摄像头能看到髋部、膝盖和脚踝。"
+        if session.current_test in (TEST_SQUAT, TEST_PUSHUP):
+            world = res.pose_world_landmarks
+            image = res.pose_landmarks
+            success, tip = session.motion.update(
+                world[0] if world else (), image[0] if image else (),
+                frame.shape[1] / frame.shape[0], time.monotonic())
+            _, count, score = session.test_result()
+            response.update(success=success, tip=tip, count=count, score=score)
         elif res.pose_landmarks:
             lm = res.pose_landmarks[0]
             lm_list = [{"x": p.x, "y": p.y, "z": p.z} for p in lm]
@@ -695,28 +609,6 @@ def _handle_image_frame(conn, session: SessionState, mode: int):
                     session.pu_tip_timer -= 1
                 elif response["tip"] == "未检测到":
                     response["tip"] = "请继续拉起或下放。"
-
-            # 俯卧撑计数
-            elif session.current_test == TEST_PUSHUP and len(lm_list) >= 16:
-                response["success"] = True
-                l_shoulder = lm_list[11]
-                l_elbow = lm_list[13]
-                l_wrist = lm_list[15]
-                angle = calc_angle(l_shoulder, l_elbow, l_wrist)
-
-                if session.pushup_state == STATE_UP:
-                    if angle <= PUSHUP_DOWN_ANGLE:
-                        session.pushup_state = STATE_DOWN
-                elif session.pushup_state == STATE_DOWN:
-                    if angle >= PUSHUP_UP_ANGLE:
-                        session.pushup_count += 1
-                        session.pushup_state = STATE_UP
-
-                current_score = count_to_score(session.pushup_count, PUSHUP_FULL)
-                response["score"] = current_score
-                response["count"] = session.pushup_count
-                response["tip"] = ("撑起后计数。" if session.pushup_state == STATE_DOWN
-                                   else "下压后再撑起。")
 
     else:
         # ===== 人脸识别 =====
